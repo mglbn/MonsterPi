@@ -1,7 +1,7 @@
 """Headless-Tests für den Guthaben-Stepper.
 
 - AmountStepperViewModel: open/nudge/reset/confirm/close, Dispo-Grenze
-- AdminViewModel: Userliste laden, Aktualisierung nach on_applied
+- AdminViewModel: Userliste laden (Auto-Reload via SessionViewModel, s. test_gui_db_sync)
 - PurchaseService.adjust_balance/all_users gegen die echten Modelle,
   auf in-memory SQLite umgebunden (kein Postgres nötig)
 - SessionViewModel-Integration: enter_admin lädt die Liste, eigene
@@ -121,7 +121,7 @@ check(stepper.state == 'hidden' and stepper.delta == 0, "close: verwirft Delta")
 check(User.get_by_id(user_admin.id).balance == 1000, "close: nichts geschrieben")
 
 # 11. AdminViewModel: load und Aktualisierung nach on_applied
-admin = AdminViewModel(PurchaseService(), stepper)
+admin = AdminViewModel(svc, stepper)
 admin.load()
 check(len(admin.users) == 2, "AdminVM: zwei User geladen")
 check(admin.users[0]['name'] == 'Admin Eins' and admin.users[0]['balance_text'] == '10,00 €',
@@ -131,7 +131,8 @@ check(admin.users[1]['balance_negative'] is False, "AdminVM: Flag balance_negati
 stepper.open(admin.users[0]['user'])
 stepper.nudge(-500)
 stepper.confirm()
-check(admin.users[0]['balance_text'] == '5,00 €', "AdminVM: Liste nach on_applied neu geladen")
+admin.load()   # Auto-Reload nach Service-Event macht die SessionViewModel (s. test_gui_db_sync)
+check(admin.users[0]['balance_text'] == '5,00 €', "AdminVM: load() zeigt persistierten Stand")
 
 # 12. Session-Integration: enter_admin lädt Liste, eigene Anzeige aktualisiert
 svc2 = PurchaseService()

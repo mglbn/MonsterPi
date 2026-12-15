@@ -1,19 +1,48 @@
 import time
+from kivy.event import EventDispatcher
 from peewee import JOIN, fn
 from model import User, Item, Purchase, db
 from helper import logger
 
 
-class PurchaseService():
+class PurchaseService(EventDispatcher):
     """Kivy-freie Kauf- und Anmelde-Logik.
 
     Hält den Domänen-Zustand (aktueller User, ausgewähltes Item) und
     kapselt alle DB-Zugriffe. Keine Imports aus gui/ oder viewmodels/.
+
+    Events: on_items_changed / on_users_changed feuern nach jedem
+    erfolgreichen Schreibzugriff - alle Views laden daraufhin ihre
+    Daten aus der DB neu (GUI = DB-Wahrheit, siehe AGENTS.md).
     """
 
+    __events__ = ('on_items_changed', 'on_users_changed')
+
     def __init__(self):
+        super().__init__()
         self.currentUser: User = None
         self.selectedItem: Item = None
+
+    def on_items_changed(self):
+        """Default-Handler: läuft zusätzlich zu gebundenen Callbacks."""
+
+    def on_users_changed(self):
+        """Default-Handler: läuft zusätzlich zu gebundenen Callbacks."""
+
+    def reload_current_user(self) -> User:
+        """Aktuellen User frisch aus der DB laden und als currentUser setzen.
+
+        Damit die GUI auch externe DB-Änderungen am eingeloggten User
+        anzeigt, sobald sie den Screen neu aufbaut.
+        """
+        if self.currentUser is None:
+            return None
+        try:
+            self.currentUser = User.get(User.id == self.currentUser.id)
+        except User.DoesNotExist:
+            logger.error("Aktueller User nicht mehr in der DB")
+            self.currentUser = None
+        return self.currentUser
 
     def login(self, tag_id) -> User:
         self.currentUser = None
@@ -23,6 +52,8 @@ class PurchaseService():
             # letzten Login festhalten
             self.currentUser.lastLogon = time.time()
             self.currentUser.save()
+            # lastLogon ist kein GUI-Wert: kein on_users_changed feuern,
+            # die Userliste lädt lazy beim Betreten des BalanceScreens
             logger.info(f"User eingeloggt: {self.currentUser}")
         except User.DoesNotExist:
             logger.error(f"User existiert nicht: {tag_id}")
@@ -76,6 +107,8 @@ class PurchaseService():
             )
 
         self.selectedItem = None
+        self.dispatch('on_items_changed')
+        self.dispatch('on_users_changed')
         return success
 
     def all_items(self):
@@ -99,6 +132,7 @@ class PurchaseService():
             item.inStock = neu
             item.save()
 
+        self.dispatch('on_items_changed')
         logger.info(f"Bestand angepasst: {item} um {delta} auf {neu}")
         return True
 
@@ -123,6 +157,7 @@ class PurchaseService():
             user.balance = neu
             user.save()
 
+        self.dispatch('on_users_changed')
         logger.info(f"Balance angepasst: {user} um {delta} auf {neu}")
         return True
 

@@ -7,6 +7,8 @@ import time
 
 sys.path.insert(0, 'src')
 
+from kivy.event import EventDispatcher
+
 from viewmodels import SessionViewModel
 from viewmodels.checkout_vm import CheckoutViewModel
 
@@ -38,10 +40,17 @@ class FakeUser:
         return f'FakeUser({self.tag_id})'
 
 
-class FakeService:
-    """In-Memory-Fassade der PurchaseService-API."""
+class FakeService(EventDispatcher):
+    """In-Memory-Fassade der PurchaseService-API (inkl. Change-Events)."""
+    __events__ = ('on_items_changed', 'on_users_changed')
+    def on_items_changed(self):
+        pass
+
+    def on_users_changed(self):
+        pass
 
     def __init__(self):
+        super().__init__()
         self.users = {'1111': FakeUser('1111', isAdmin=True), '2222': FakeUser('2222', balance=50)}
         self.items = [FakeItem(1), FakeItem(2, inStock=1)]
         self.currentUser = None
@@ -74,9 +83,17 @@ class FakeService:
         self.currentUser.balance -= item.price
         item.inStock -= 1
         self.selectedItem = None
+        self.dispatch('on_items_changed')
+        self.dispatch('on_users_changed')
         return True
 
+    def reload_current_user(self):
+        return self.currentUser
+
     def items_for_user(self, user):
+        return list(self.items)
+
+    def all_items(self):
         return list(self.items)
 
     def all_users(self):

@@ -12,9 +12,8 @@ class AmountStepperViewModel(EventDispatcher):
     irgendetwas persistiert wird. confirmable ist False, solange das
     Delta 0 ist oder der Zielstand unter dem Dispo läge.
 
-    Events: on_applied(ok, user) nach confirm() - AdminViewModel lädt
-    darauf die Userliste neu, SessionViewModel aktualisiert die
-    Balance-Anzeige.
+    Events: on_applied(ok, user) nach confirm(). Die Views aktualisieren
+    sich über die Service-Events on_users_changed (GUI = DB, AGENTS.md).
     """
 
     HIDDEN = "hidden"

@@ -12,8 +12,8 @@ class StockStepperViewModel(EventDispatcher):
     irgendetwas persistiert wird. confirmable ist False, solange das
     Delta 0 ist oder der Zielbestand negativ läge.
 
-    Events: on_applied(ok, item) nach confirm() - StockViewModel lädt
-    darauf die Artikelliste neu.
+    Events: on_applied(ok, item) nach confirm(). Die Views aktualisieren
+    sich über das Service-Event on_items_changed (GUI = DB, AGENTS.md).
     """
 
     HIDDEN = "hidden"

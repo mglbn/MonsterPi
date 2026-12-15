@@ -47,8 +47,18 @@ class SessionViewModel(EventDispatcher):
         self.admin = AdminViewModel(service, self.stepper)
         self.stock_stepper = StockStepperViewModel(service)
         self.stock = StockViewModel(service, self.stock_stepper)
-        #hat der Admin am eingeloggten User gedreht: Balance-Anzeige aktualisieren
-        self.stepper.bind(on_applied=self._balance_applied)
+        #GUI = DB-Wahrheit (siehe AGENTS.md): die Session ist der einzige
+        #Listener auf Service-Events und lädt die betroffenen ViewModels
+        #frisch aus der DB; beim Screen-Wechsel lädt sie den Ziel-Screen
+        self.service.bind(on_items_changed=self._on_items_changed)
+        self.service.bind(on_users_changed=self._on_users_changed)
+        self.bind(active_screen=self._on_active_screen)
+        #Refresh-on-Enter: welcher Screen lädt welche Daten frisch aus der DB
+        self._screen_loaders = {
+            "CheckoutScreen": self._load_checkout_screen,
+            self.STOCK_SCREEN: self.stock.load,
+            self.BALANCE_SCREEN: self.admin.load,
+        }
         self.login_timeout = login_timeout
         self.login_error_timeout = login_error_timeout
         self._logout_event = None
@@ -108,11 +118,7 @@ class SessionViewModel(EventDispatcher):
         """Zu einem Admin-Screen wechseln (Menü oder Untermenü)."""
         if not self.user_is_admin or screen not in self.ADMIN_SCREENS:
             return
-        if screen == self.BALANCE_SCREEN:
-            self.admin.load()
-        if screen == self.STOCK_SCREEN:
-            self.stock.load()
-        self.active_screen = screen
+        self.active_screen = screen  # Observer lädt die Daten des Ziel-Screens
         logger.info(f"Admin öffnet {screen}")
 
     def back_to_admin_menu(self):
@@ -123,12 +129,38 @@ class SessionViewModel(EventDispatcher):
         logger.info("Admin zurück zum Admin-Menü")
 
     def leave_admin(self):
+        # Observer lädt Items + Balance frisch aus der DB - der Kaufscreen
+        # zeigt danach den tatsächlichen DB-Stand (z. B. Bestand nach Admin-Änderung)
         self.active_screen = "CheckoutScreen"
         logger.info("Admin-Modus verlassen")
 
-    def _balance_applied(self, stepper, ok, user):
-        if ok and self.user_logged_in and self.service.currentUser is not None:
-            self._display_balance(self.service.currentUser)
+    def _on_active_screen(self, instance, screen):
+        """Refresh-on-Enter: Ziel-Screen immer mit frischen DB-Daten befüllen."""
+        loader = self._screen_loaders.get(screen)
+        if loader is not None:
+            loader()
+
+    def _on_items_changed(self, *args):
+        # Service-Event nach DB-Änderung am Bestand (Kauf, Lagerverwaltung)
+        if self.user_logged_in and self.service.currentUser is not None:
+            self.items.load(self.service.currentUser)
+        self.stock.load()
+
+    def _on_users_changed(self, *args):
+        # Service-Event nach DB-Änderung an Usern (Kauf, Guthabenverwaltung)
+        if self.user_logged_in and self.service.currentUser is not None:
+            self._refresh_user()
+        self.admin.load()
+
+    def _load_checkout_screen(self):
+        if self.user_logged_in and self.service.currentUser is not None:
+            self._refresh_user()
+            self.items.load(self.service.currentUser)
+
+    def _refresh_user(self):
+        # Balance-Anzeige des eingeloggten Users frisch aus der DB übernehmen
+        self.service.reload_current_user()
+        self._display_balance(self.service.currentUser)
 
     def _login(self, tag_id: str):
         user = self.service.login(tag_id)
@@ -143,20 +175,17 @@ class SessionViewModel(EventDispatcher):
         self.user_logged_in = True
         self.user_is_admin = user.isAdmin
         self.username = user.firstname
-        self._display_balance(user)
-        self.items.load(user)
+        # Observer lädt Balance + Items frisch aus der DB
         self.active_screen = "CheckoutScreen"
         self._start_login_timer(self.login_timeout)
 
     def _pay(self, tag_id: str):
         logger.info(f"User mit Tag {tag_id} will bezahlen")
-        item_vm = self.checkout.item
+        # pay() feuert on_items_changed/on_users_changed - Items und
+        # Balance aktualisieren sich dadurch frisch aus der DB von selbst
         success = self.service.pay(tag_id)
         if success:
             self.checkout.bought()
-            self._display_balance(self.service.currentUser)
-            if item_vm is not None:
-                item_vm.refresh_stock()
             self._start_login_timer(5)
         else:
             logger.debug("Kauf fehlgeschlagen")

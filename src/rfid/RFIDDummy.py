@@ -6,7 +6,7 @@ import time
 
 class RFIDService():
 
-    _delay = 120
+    _delay = 5
     
     def __init__(self, callback, debouncetimer):
         self.on_tag = callback
@@ -15,9 +15,7 @@ class RFIDService():
         self.counter = 0
         self.dummy_tags: list = [
             ('1234','foobar'),
-            ('1234','foobar'),
-            ('4567','barfoo'),
-            ('4567','barfoo')            
+            ('1234','foobar'),          
             ]
 
 
@@ -41,5 +39,5 @@ class RFIDService():
             self.counter += 1
             self.on_tag(tag) 
             time.sleep(self.debouncetimer)
-        time.sleep(5)
+        
        

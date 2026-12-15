@@ -10,6 +10,8 @@ Ausführen: env/Scripts/python.exe tests/test_activity_timer.py
 import sys
 sys.path.insert(0, 'src')
 
+from kivy.event import EventDispatcher
+
 from viewmodels import SessionViewModel
 
 
@@ -34,8 +36,17 @@ class FakeItemVM:
         pass
 
 
-class FakeService:
+class FakeService(EventDispatcher):
+    __events__ = ('on_items_changed', 'on_users_changed')
+
+    def on_items_changed(self):
+        pass
+
+    def on_users_changed(self):
+        pass
+
     def __init__(self):
+        super().__init__()
         self.currentUser = None
         self.selectedItem = None
 
@@ -53,9 +64,20 @@ class FakeService:
 
     def pay(self, tag_id):
         self.selectedItem = None
+        self.dispatch('on_items_changed')
+        self.dispatch('on_users_changed')
         return True
 
+    def reload_current_user(self):
+        return self.currentUser
+
     def items_for_user(self, user):
+        return []
+
+    def all_items(self):
+        return []
+
+    def all_users(self):
         return []
 
 

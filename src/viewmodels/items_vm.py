@@ -14,22 +14,31 @@ class ItemViewModel(EventDispatcher):
 
     def __init__(self, item, session_vm, **kwargs):
         super().__init__(**kwargs)
-        self.item = item              # Model-Objekt
         self.session = session_vm
+        self.refresh(item)
+
+    def select(self):
+        self.session.select_item(self)
+
+    def refresh(self, item):
+        """Alle angezeigten Werte aus dem DB-Item übernehmen (GUI = DB)."""
+        self.item = item              # Model-Objekt
         self.flavor = item.flavor
         self.price_text = convertCentsToString(item.price)
         self.image = item.png
         self.soldout = item.inStock < 1
 
-    def select(self):
-        self.session.select_item(self)
-
-    def refresh_stock(self):
-        self.soldout = self.item.inStock < 1
-
 
 class ItemListViewModel(EventDispatcher):
-    """Artikelliste des eingeloggten Users."""
+    """Artikelliste des eingeloggten Users.
+
+    load() liest die Items frisch aus der DB. Bereits vorhandene
+    ItemViewModels werden per refresh() aktualisiert (damit BuyButton-
+    und Checkout-Bindings stabil bleiben), neue/entfallene Artikel
+    werden ergänzt/entfernt. load() wird von der SessionViewModel
+    aufgerufen: beim Betreten des CheckoutScreens (Refresh-on-Enter)
+    und nach jeder DB-Änderung (Service-Events, siehe AGENTS.md).
+    """
 
     items = ListProperty([])
 
@@ -39,4 +48,15 @@ class ItemListViewModel(EventDispatcher):
 
     def load(self, user):
         service = self.session.service
-        self.items = [ItemViewModel(item, self.session) for item in service.items_for_user(user)]
+        existing = {vm.item.id: vm for vm in self.items}
+        self.items = [
+            self._refresh_or_create(item, existing)
+            for item in service.items_for_user(user)
+        ]
+
+    def _refresh_or_create(self, item, existing):
+        vm = existing.pop(item.id, None)
+        if vm is None:
+            return ItemViewModel(item, self.session)
+        vm.refresh(item)
+        return vm

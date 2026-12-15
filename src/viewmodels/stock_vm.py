@@ -7,9 +7,10 @@ class StockViewModel(EventDispatcher):
     """Artikelliste der Lagerverwaltung.
 
     items hält Snapshots als Dicts - direkt als data für eine
-    RecycleView nutzbar (viewclass ItemRow). load() wird beim Betreten
-    des StockScreens und nach jeder angewandten Bestands-Änderung
-    aufgerufen, damit die Liste aktuelle Werte zeigt.
+    RecycleView nutzbar (viewclass ItemRow). load() wird von der
+    SessionViewModel aufgerufen: beim Betreten des StockScreens
+    (Refresh-on-Enter) und nach jeder DB-Änderung am Bestand
+    (Service-Events, siehe AGENTS.md).
     """
 
     items = ListProperty([])
@@ -18,7 +19,6 @@ class StockViewModel(EventDispatcher):
         super().__init__(**kwargs)
         self.service = service
         self.stepper = stepper_vm
-        self.stepper.bind(on_applied=self._on_applied)
 
     def load(self):
         self.items = [{
@@ -28,6 +28,3 @@ class StockViewModel(EventDispatcher):
             'stock_text': str(item.inStock),
             'soldout': item.inStock < 1,
         } for item in self.service.all_items()]
-
-    def _on_applied(self, stepper, ok, item):
-        self.load()

@@ -1,7 +1,7 @@
 """Headless-Tests für die Lagerverwaltung (StockScreen).
 
 - StockStepperViewModel: open/nudge/reset/confirm/close, Bestands-Floor 0
-- StockViewModel: Artikelliste laden, Aktualisierung nach on_applied
+- StockViewModel: Artikelliste laden (Auto-Reload via SessionViewModel, s. test_gui_db_sync)
 - PurchaseService.all_items/adjust_stock gegen die echten Modelle,
   auf in-memory SQLite umgebunden (kein Postgres nötig)
 - SessionViewModel-Integration: show_admin(STOCK_SCREEN) lädt die
@@ -113,7 +113,7 @@ check(stepper.state == 'hidden' and stepper.delta == 0, "close: verwirft Delta")
 check(Item.get_by_id(item_voll.id).inStock == 10, "close: nichts geschrieben")
 
 # 10. StockViewModel: load und Aktualisierung nach on_applied
-stock = StockViewModel(PurchaseService(), stepper)
+stock = StockViewModel(svc, stepper)
 stock.load()
 check(len(stock.items) == 2, "StockVM: zwei Artikel geladen")
 check(stock.items[0]['name'] == 'Monster Mango' and stock.items[0]['stock_text'] == '2',
@@ -124,7 +124,8 @@ check(stock.items[0]['soldout'] is False, "StockVM: Flag soldout False")
 stepper.open(stock.items[1]['item'])
 stepper.nudge(-5)
 stepper.confirm()
-check(stock.items[1]['stock_text'] == '5', "StockVM: Liste nach on_applied neu geladen")
+stock.load()   # Auto-Reload nach Service-Event macht die SessionViewModel (s. test_gui_db_sync)
+check(stock.items[1]['stock_text'] == '5', "StockVM: load() zeigt persistierten Stand")
 
 # 11. Session-Integration: Menü -> StockScreen -> zurück
 svc2 = PurchaseService()
