@@ -8,6 +8,7 @@ from kivy.graphics import Color, RoundedRectangle
 from kivy.metrics import dp
 from kivy.properties import ObjectProperty
 from helper.logger import logger
+from helper.bindings import BindingGroup
 from viewmodels.checkout_vm import CheckoutViewModel
 
 
@@ -18,9 +19,12 @@ class CheckoutModal(ModalView):
     checkout.state == hidden  -> Modal schließen.
     """
 
-    checkout = ObjectProperty(None)
+    checkout = ObjectProperty(None, allownone=True)
 
     def __init__(self, **kwargs):
+        self._checkout_bindings = BindingGroup()
+        self._ui_ready = False
+        self._disposed = False
         super().__init__(**kwargs)
         self.background_color = (0, 0, 0, 0)
 
@@ -32,15 +36,9 @@ class CheckoutModal(ModalView):
                 radius=[dp(12)]
             )
 
-        self.bind(
-            size=self._update_canvas,
-            pos=self._update_canvas
-        )
+        self.bind(size=self._update_canvas, pos=self._update_canvas)
 
-        self.content = BoxLayout(
-            orientation='vertical',
-            padding=dp(24)
-        )
+        self.content = BoxLayout(orientation='vertical', padding=dp(24))
         self.add_widget(self.content)
 
         self.image = Image(size_hint_y=.7)
@@ -52,10 +50,30 @@ class CheckoutModal(ModalView):
         self.hintLabel = Label(font_size='17sp', size_hint_y=.1)
         self.content.add_widget(self.hintLabel)
 
-    def on_checkout(self, instance, checkout):
-        checkout.bind(state=self._on_state)
+        self._ui_ready = True
+        self._bind_checkout()
 
-    def _on_state(self, checkout, state):
+    def on_checkout(self, instance, checkout):
+        if self._ui_ready and not self._disposed:
+            self._bind_checkout()
+
+    def _bind_checkout(self):
+        self._checkout_bindings.clear()
+        checkout = self.checkout
+        if checkout is not None:
+            self._checkout_bindings.replace([
+                (checkout, 'state', self._on_state),
+                (checkout, 'item', self._on_state),
+                (checkout, 'title', self._on_state),
+                (checkout, 'hint', self._on_state),
+                (checkout, 'hint_color', self._on_state),
+            ])
+            self._on_state(checkout)
+
+    def _on_state(self, checkout, *_):
+        if self._disposed or checkout is not self.checkout:
+            return
+        state = checkout.state
         if state == CheckoutViewModel.HIDDEN:
             if self._is_open:
                 self.dismiss(animation=False)
@@ -70,14 +88,16 @@ class CheckoutModal(ModalView):
         self.hintLabel.color = checkout.hint_color
         self.auto_dismiss = state != CheckoutViewModel.THANKS
 
-        rawImageData = io.BytesIO(item_vm.image)
-        self.image.texture = CoreImage(rawImageData, ext='png').texture
+        raw_image_data = io.BytesIO(item_vm.image)
+        self.image.texture = CoreImage(raw_image_data, ext='png').texture
 
         if not self._is_open:
             self.open()
 
     def on_dismiss(self, *args, **kwargs):
         logger.debug("CheckoutModal dismissed")
+        if self._disposed:
+            return
         if self.checkout is not None and self.checkout.state != CheckoutViewModel.HIDDEN:
             self.checkout.close()
 
@@ -87,8 +107,15 @@ class CheckoutModal(ModalView):
 
     def open(self, *_args, **kwargs):
         kwargs['animation'] = False
-        super(CheckoutModal, self).open(**kwargs)
+        super().open(**kwargs)
 
     def dismiss(self, *_args, **kwargs):
         kwargs['animation'] = False
-        super(CheckoutModal, self).dismiss(**kwargs)
+        super().dismiss(**kwargs)
+
+    def dispose(self):
+        self._disposed = True
+        self._checkout_bindings.clear()
+        if self._is_open:
+            self.dismiss(animation=False)
+        self.image.texture = None

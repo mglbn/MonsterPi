@@ -183,4 +183,30 @@ check(svc.currentUser is None, "Logout: Service-User entfernt")
 check(session.username == 'UNBEKANNT', "Logout: Anzeige zurückgesetzt")
 check(session.balance == '0,00 €', "Logout: Balance zurückgesetzt")
 
+session.on_tag('1111')
+session.select_item(items.items[0])
+check(svc.selectedItem is not None, "Vor Dialogabbruch: Artikel ist ausgewählt")
+session.checkout.close()
+check(svc.selectedItem is None, "Dialogabbruch: Artikelauswahl wird verworfen")
+session.enter_admin()
+load_count = 0
+original_admin_load = session._screen_loaders[SessionViewModel.BALANCE_SCREEN]
+
+def counted_admin_load():
+    global load_count
+    load_count += 1
+    original_admin_load()
+
+session._screen_loaders[SessionViewModel.BALANCE_SCREEN] = counted_admin_load
+session.show_admin(SessionViewModel.BALANCE_SCREEN)
+session.show_admin(SessionViewModel.BALANCE_SCREEN)
+check(load_count == 2, "Navigation: auch erneutes Betreten desselben Screens lädt frisch")
+session.show_admin(SessionViewModel.STOCK_SCREEN)
+check(len(items.items) > 0 and len(session.admin.users) > 0 and len(session.stock.items) > 0,
+      "Vor Logout: Listen sind befüllt")
+session.logout()
+check(len(items.items) == 0, "Logout: Artikelliste wird freigegeben")
+check(len(session.admin.users) == 0, "Logout: Userliste wird freigegeben")
+check(len(session.stock.items) == 0, "Logout: Lagerliste wird freigegeben")
+
 print("\nALLE VM-TESTS BESTANDEN")

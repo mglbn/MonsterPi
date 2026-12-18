@@ -22,7 +22,6 @@ Window.size = (1024, 768)
 class MonsterApp(App):
 
     def build(self):
-
         config = {
             "loginErrorTime" : 3,
             "loginTimeout" : 30
@@ -34,6 +33,8 @@ class MonsterApp(App):
             login_timeout=config["loginTimeout"],
             login_error_timeout=config["loginErrorTime"]
         )
+        self.session_vm = session_vm
+        self._accept_tags = True
         self.vm = SimpleNamespace(
             session=session_vm,
             checkout=session_vm.checkout,
@@ -44,14 +45,11 @@ class MonsterApp(App):
             stock=session_vm.stock
         )
 
-        #RFID-Callback kommt aus einem Nebenthread: in den Main-Thread marshallen
         def on_tag(tag):
-            Clock.schedule_once(lambda dt: session_vm.on_tag(str(tag[0])))
+            Clock.schedule_once(lambda dt: self._on_tag_main(str(tag[0])))
 
-        #jede Touch-Eingabe startet den Logout-Timer neu
-        Window.bind(on_touch_down=lambda *args: session_vm.notify_activity())
+        Window.bind(on_touch_down=self._on_touch_down)
 
-        #ModalView gehört nicht in den Widget-Baum: open() hängt es an das Window
         self.checkoutModal = CheckoutModal(
             checkout=session_vm.checkout,
             size_hint=(.6, .8),
@@ -62,10 +60,24 @@ class MonsterApp(App):
         self.rfidService.start()
         logger.info("RFID Service gestartet")
         logger.info("Starte Frontend")
-        return MyScreenManager()
+        self.screen_manager = MyScreenManager()
+        return self.screen_manager
+
+    def _on_tag_main(self, tag):
+        if self._accept_tags:
+            self.session_vm.on_tag(tag)
+
+    def _on_touch_down(self, *args):
+        if self._accept_tags:
+            self.session_vm.notify_activity()
 
     def on_stop(self):
+        self._accept_tags = False
         self.rfidService.stop()
+        Window.unbind(on_touch_down=self._on_touch_down)
+        self.checkoutModal.dispose()
+        self.screen_manager.dispose()
+        self.session_vm.dispose()
         logger.info("App beendet")
 
 

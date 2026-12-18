@@ -15,17 +15,27 @@ jederzeit den aktuellen Stand der Datenbank zeigen. Das wird erzwungen durch:
    `ItemListViewModel` aktualisiert bestehende `ItemViewModel`-Objekte per
    `refresh(item)` (damit BuyButton-/Checkout-Bindings stabil bleiben), liest
    die Werte aber ebenfalls frisch aus der DB.
-3. **Refresh-on-Enter**: Beim Wechsel von `SessionViewModel.active_screen` lädt
-   die Session die Daten des Ziel-Screens frisch aus der DB (deklaratives Mapping
-   `_screen_loaders`: CheckoutScreen -> Items + Balance des aktuellen Users,
-   StockScreen -> Lagerliste, BalanceScreen -> Userliste). Dadurch werden auch
-   externe DB-Änderungen (z. B. direkt per SQL) spätestens beim nächsten
-   Screen-Wechsel sichtbar.
+3. **Refresh-on-Enter**: Beim Navigieren über `SessionViewModel.navigate_to()`
+   lädt die Session die Daten des Ziel-Screens frisch aus der DB (deklaratives
+   Mapping `_screen_loaders`: CheckoutScreen -> Items + Balance des aktuellen
+   Users, StockScreen -> Lagerliste, BalanceScreen -> Userliste). Das gilt auch
+   beim erneuten Betreten des bereits aktiven Screens. Dadurch werden externe
+   DB-Änderungen (z. B. direkt per SQL) spätestens beim nächsten Screen-Wechsel
+   sichtbar.
 
 Verboten: GUI-seitiges Caching von DB-Werten über Screen-Wechsel oder
 Änderungen hinaus (z. B. `soldout` nur einmalig beim Login setzen und nie
 aktualisieren — das war der ursprüngliche Bug: grauer BuyButton nach
 Admin-Bestandsänderung).
+
+## GUI-Lebenszyklen
+
+Views besitzen keinen eigenen Fachzustand. Beim initialen Binden und bei jedem
+Rebind rendern sie sofort vollständig aus dem aktuellen ViewModel. Manuelle
+Bindings werden über `helper.bindings.BindingGroup` gebündelt und mit
+`dispose()` wieder gelöst. Beim Neuaufbau einer Liste werden alte Zeilen vor
+dem Entfernen disposet. `CheckoutViewModel.is_open` wird aus `state` abgeleitet;
+`logout()` setzt Checkout und Listen zurück.
 
 ## Threading
 

@@ -47,13 +47,9 @@ class SessionViewModel(EventDispatcher):
         self.admin = AdminViewModel(service, self.stepper)
         self.stock_stepper = StockStepperViewModel(service)
         self.stock = StockViewModel(service, self.stock_stepper)
-        #GUI = DB-Wahrheit (siehe AGENTS.md): die Session ist der einzige
-        #Listener auf Service-Events und lädt die betroffenen ViewModels
-        #frisch aus der DB; beim Screen-Wechsel lädt sie den Ziel-Screen
         self.service.bind(on_items_changed=self._on_items_changed)
         self.service.bind(on_users_changed=self._on_users_changed)
-        self.bind(active_screen=self._on_active_screen)
-        #Refresh-on-Enter: welcher Screen lädt welche Daten frisch aus der DB
+        self.checkout.bind(state=self._on_checkout_state)
         self._screen_loaders = {
             "CheckoutScreen": self._load_checkout_screen,
             self.STOCK_SCREEN: self.stock.load,
@@ -88,9 +84,12 @@ class SessionViewModel(EventDispatcher):
 
     def logout(self):
         self.service.logout()
-        self.checkout.close()
+        self.checkout.reset()
         self.stepper.close()
         self.stock_stepper.close()
+        self.items.items = []
+        self.admin.users = []
+        self.stock.items = []
         self._stop_login_timer()
         self._cancel_greet_error()
         self.user_logged_in = False
@@ -99,7 +98,7 @@ class SessionViewModel(EventDispatcher):
         self.balance = convertCentsToString(0)
         self.balance_negative = False
         self._reset_greet()
-        self.active_screen = "LoginScreen"
+        self.navigate_to("LoginScreen")
 
     def notify_activity(self):
         # Touch-Eingabe: laufenden Logout-Timer von vorn starten
@@ -107,38 +106,39 @@ class SessionViewModel(EventDispatcher):
             self._start_login_timer(self._progress_duration)
 
     def enter_admin(self):
-        # nur mit Flag, offenes Checkout wird nicht mitgenommen
         if not self.user_is_admin:
             return
-        self.checkout.close()
-        self.active_screen = self.ADMIN_MENU
+        self.checkout.reset()
+        self.navigate_to(self.ADMIN_MENU)
         logger.info(f"Admin-Modus betreten (User {self.username})")
 
     def show_admin(self, screen):
         """Zu einem Admin-Screen wechseln (Menü oder Untermenü)."""
         if not self.user_is_admin or screen not in self.ADMIN_SCREENS:
             return
-        self.active_screen = screen  # Observer lädt die Daten des Ziel-Screens
+        self.navigate_to(screen)
         logger.info(f"Admin öffnet {screen}")
 
     def back_to_admin_menu(self):
         """Aus dem Untermenü zurück, offene Bearbeitung verwerfen."""
         self.stepper.close()
         self.stock_stepper.close()
-        self.active_screen = self.ADMIN_MENU
+        self.navigate_to(self.ADMIN_MENU)
         logger.info("Admin zurück zum Admin-Menü")
 
     def leave_admin(self):
-        # Observer lädt Items + Balance frisch aus der DB - der Kaufscreen
-        # zeigt danach den tatsächlichen DB-Stand (z. B. Bestand nach Admin-Änderung)
-        self.active_screen = "CheckoutScreen"
+        self.navigate_to("CheckoutScreen")
         logger.info("Admin-Modus verlassen")
 
-    def _on_active_screen(self, instance, screen):
-        """Refresh-on-Enter: Ziel-Screen immer mit frischen DB-Daten befüllen."""
+    def navigate_to(self, screen):
         loader = self._screen_loaders.get(screen)
         if loader is not None:
             loader()
+        self.active_screen = screen
+
+    def _on_checkout_state(self, checkout, state):
+        if state == CheckoutViewModel.HIDDEN:
+            self.service.selectedItem = None
 
     def _on_items_changed(self, *args):
         # Service-Event nach DB-Änderung am Bestand (Kauf, Lagerverwaltung)
@@ -175,8 +175,7 @@ class SessionViewModel(EventDispatcher):
         self.user_logged_in = True
         self.user_is_admin = user.isAdmin
         self.username = user.firstname
-        # Observer lädt Balance + Items frisch aus der DB
-        self.active_screen = "CheckoutScreen"
+        self.navigate_to("CheckoutScreen")
         self._start_login_timer(self.login_timeout)
 
     def _pay(self, tag_id: str):
@@ -222,3 +221,10 @@ class SessionViewModel(EventDispatcher):
     def _reset_greet(self):
         self.greet = self.GREET_DEFAULT
         self.greet_color = [1, 1, 1, 1]
+
+    def dispose(self):
+        self.service.unbind(on_items_changed=self._on_items_changed)
+        self.service.unbind(on_users_changed=self._on_users_changed)
+        self.checkout.unbind(state=self._on_checkout_state)
+        self._stop_login_timer()
+        self._cancel_greet_error()
